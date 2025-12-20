@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Asset, Token, GridConfig, AudioChannel, InventoryItem, ItemType } from '../types';
 import { AudioMixer } from './AudioMixer';
-import { ChevronDown, ChevronRight, Layers, Map, Users, Target, Crosshair, Trash2, Skull, Shield, Box, PenTool, MessageSquare, Gift, Lock, Unlock, RotateCcw, Backpack, LogOut, Eye, EyeOff, Eraser, CloudFog, UserMinus, GripVertical } from 'lucide-react';
+import { ChevronDown, ChevronRight, Layers, Map, Users, Target, Crosshair, Trash2, Skull, Shield, Box, PenTool, MessageSquare, Gift, Lock, Unlock, RotateCcw, Backpack, LogOut, Eye, EyeOff, Eraser, CloudFog, UserMinus, GripVertical, Plus } from 'lucide-react';
 import { ItemRow } from './ItemRow';
 
 interface RightSidebarProps {
@@ -145,7 +145,6 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
     
     // Filter visible tokens
     const visibleTokens = tokens.filter(t => t.onBoard !== false);
-    const storedTokens = tokens; // Roster shows ALL tokens or just stored? Prompt says "Show all tokens".
     
     const heroes = visibleTokens.filter(t => t.actorType === 'player');
     const monsters = visibleTokens.filter(t => t.actorType === 'monster');
@@ -155,6 +154,30 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
 
     // MODE 1: INTERACTIVE OBJECT CONFIGURATOR
     if (selectedToken && selectedToken.actorType === 'interactive' && onUpdateToken) {
+         
+         const addReward = () => {
+             const newItem: InventoryItem = {
+                 id: crypto.randomUUID(),
+                 name: 'New Item',
+                 qty: 1,
+                 type: 'item',
+                 isEquipped: false,
+                 description: '',
+                 stats: {}
+             };
+             onUpdateToken({ ...selectedToken, rewards: [...(selectedToken.rewards || []), newItem] });
+         };
+
+         const updateReward = (updated: InventoryItem) => {
+             const newRewards = selectedToken.rewards.map(r => r.id === updated.id ? updated : r);
+             onUpdateToken({ ...selectedToken, rewards: newRewards });
+         };
+
+         const deleteReward = (id: string) => {
+             const newRewards = selectedToken.rewards.filter(r => r.id !== id);
+             onUpdateToken({ ...selectedToken, rewards: newRewards });
+         };
+
          return (
              <div className="flex flex-col h-full bg-slate-900 border-l border-slate-700 w-80 shrink-0 overflow-y-auto custom-scrollbar">
                 <div className="p-4 bg-slate-950 border-b border-amber-900/30 flex items-center justify-between">
@@ -162,11 +185,71 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                         <div className="flex items-center gap-2 text-amber-500 font-bold uppercase tracking-widest mb-1">
                             <PenTool size={16} /> Object Config
                         </div>
-                        <div className="text-xs text-slate-400 font-mono truncate max-w-[150px]">{selectedToken.name}</div>
+                        <input 
+                            value={selectedToken.name}
+                            onChange={e => onUpdateToken({...selectedToken, name: e.target.value})}
+                            className="bg-transparent text-sm font-bold text-white outline-none border-b border-dashed border-slate-700 focus:border-amber-500 w-full"
+                        />
+                    </div>
+                    <button onClick={() => onSelectToken(null)} className="text-slate-500 hover:text-white"><LogOut size={14}/></button>
+                </div>
+                
+                <div className="p-4 space-y-6">
+                    {/* MESSAGE CONFIG */}
+                    <div className="space-y-3">
+                        <div className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase">
+                            <MessageSquare size={12}/> Interaction Message
+                        </div>
+                        <input 
+                            placeholder="Title (e.g. Old Chest)"
+                            value={selectedToken.noticeTitle || ''}
+                            onChange={e => onUpdateToken({...selectedToken, noticeTitle: e.target.value})}
+                            className="w-full bg-slate-800 border border-slate-700 rounded px-3 py-2 text-xs text-white focus:border-amber-500 outline-none"
+                        />
+                        <textarea 
+                            placeholder="Description when player clicks..."
+                            value={selectedToken.noticeContent || ''}
+                            onChange={e => onUpdateToken({...selectedToken, noticeContent: e.target.value})}
+                            className="w-full h-24 bg-slate-800 border border-slate-700 rounded px-3 py-2 text-xs text-slate-300 focus:border-amber-500 outline-none resize-none"
+                        />
+                    </div>
+
+                    {/* LOOT CONFIG */}
+                    <div className="space-y-3">
+                        <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase">
+                            <div className="flex items-center gap-2"><Gift size={12}/> Rewards / Loot</div>
+                            <button onClick={addReward} className="text-emerald-400 hover:text-emerald-300 flex items-center gap-1">
+                                <Plus size={12} /> Add
+                            </button>
+                        </div>
+                        
+                        <div className="space-y-2">
+                             {(selectedToken.rewards || []).map(item => (
+                                 <ItemRow 
+                                    key={item.id}
+                                    item={item}
+                                    onUpdate={updateReward}
+                                    onDelete={deleteReward}
+                                 />
+                             ))}
+                             {(selectedToken.rewards || []).length === 0 && (
+                                 <div className="text-center p-4 border-2 border-dashed border-slate-800 rounded text-slate-600 text-xs italic">
+                                     No items inside.
+                                 </div>
+                             )}
+                        </div>
+                        
+                        <div className="flex items-center gap-2 mt-2">
+                            <input 
+                                type="checkbox"
+                                checked={selectedToken.isRewardClaimed || false}
+                                onChange={e => onUpdateToken({...selectedToken, isRewardClaimed: e.target.checked})}
+                                id="claimed"
+                            />
+                            <label htmlFor="claimed" className="text-xs text-slate-400 cursor-pointer select-none">Mark as Looted / Empty</label>
+                        </div>
                     </div>
                 </div>
-                {/* Simplified for brevity - Assume existing object config content here */}
-                <div className="p-4 text-xs text-slate-500 italic">Object config view...</div>
              </div>
          );
     }

@@ -1,6 +1,7 @@
+
 import React from 'react';
 import { WeatherType } from '../types';
-import { CloudRain, CloudSnow, Wind, CloudFog, CloudLightning, Sun, Moon, Ban } from 'lucide-react';
+import { CloudRain, CloudSnow, Wind, CloudFog, CloudLightning, Sun, Moon, Ban, Flame, SunMedium } from 'lucide-react';
 
 interface WeatherControlsProps {
     weatherType: WeatherType;
@@ -16,11 +17,14 @@ export const WeatherControls: React.FC<WeatherControlsProps> = ({
 }) => {
     const types: {id: WeatherType, icon: React.ReactNode, label: string}[] = [
         { id: 'none', icon: <Ban size={18}/>, label: 'Clear' },
+        { id: 'sunny', icon: <SunMedium size={18}/>, label: 'Sunny' },
         { id: 'rain', icon: <CloudRain size={18}/>, label: 'Rain' },
         { id: 'storm', icon: <CloudLightning size={18}/>, label: 'Storm' },
         { id: 'snow', icon: <CloudSnow size={18}/>, label: 'Snow' },
         { id: 'fog', icon: <CloudFog size={18}/>, label: 'Fog' },
-        { id: 'leaves', icon: <Wind size={18}/>, label: 'Windy' },
+        { id: 'wind', icon: <Wind size={18}/>, label: 'Wind' },
+        { id: 'ash', icon: <Flame size={18}/>, label: 'Ash' },
+        { id: 'leaves', icon: <Wind size={18} className="text-amber-600"/>, label: 'Leaves' },
     ];
 
     return (

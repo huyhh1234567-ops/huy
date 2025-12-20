@@ -11,7 +11,8 @@ export interface Asset {
   url: string; // Blob URL
 }
 
-export type WeatherType = 'none' | 'rain' | 'snow' | 'leaves' | 'embers' | 'fog' | 'storm';
+// Updated Weather Types
+export type WeatherType = 'none' | 'rain' | 'snow' | 'ash' | 'fog' | 'sunny' | 'wind' | 'storm' | 'leaves';
 
 export interface GridConfig {
   size: number;
@@ -140,8 +141,7 @@ export interface Token {
   // Interactive Object Specifics
   noticeTitle?: string;
   noticeContent?: string;
-  hasReward?: boolean;
-  rewardItem?: InventoryItem; // Uses the full structure now
+  rewards: InventoryItem[]; // Changed from single item to array
   isRewardClaimed?: boolean;
 
   alignment: string;

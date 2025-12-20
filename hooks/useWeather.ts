@@ -1,3 +1,4 @@
+
 import { useEffect, RefObject } from 'react';
 import { WeatherType } from '../types';
 
@@ -43,7 +44,7 @@ export const useWeather = (
         if (type === 'snow') {
             return { x, y: -10, vy: speed, vx: Math.random() * 2 - 1, size: Math.random() * 3 + 1, type: 'snow' };
         }
-        if (type === 'embers') {
+        if (type === 'ash') {
             return { x, y: canvas.height + 10, vy: -speed * 0.5, vx: Math.random() * 2 - 1, size: Math.random() * 2, type: 'embers', life: 1 };
         }
         // Leaves
@@ -82,7 +83,7 @@ export const useWeather = (
                 ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
                 ctx.fill();
                 if (p.y > canvas.height) particles[i] = createParticle();
-            } else if (type === 'embers') {
+            } else if (type === 'ash') {
                 p.y += p.vy;
                 p.x += p.vx + Math.sin(p.y * 0.05);
                 p.life -= 0.01;

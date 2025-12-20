@@ -122,7 +122,6 @@ export default function App() {
       setTokens(prev => prev.map(t => t.id === id ? { ...t, onBoard: true, x, y } : t));
   };
 
-  // --- TURN & MOVEMENT LOGIC ---
   const handleTurnChange = (newIndex: number) => {
       setTurnIndex(newIndex);
       // Reset movement for the token that is about to start their turn
@@ -145,20 +144,16 @@ export default function App() {
   const handleClaimReward = () => {
       if(!interactiveModalTokenId) return;
       const obj = tokens.find(t => t.id === interactiveModalTokenId);
-      if(obj && obj.rewardItem) {
-          handleTokenUpdate({ ...obj, isRewardClaimed: true });
-          const newItem: InventoryItem = {
-              id: crypto.randomUUID(),
-              name: obj.rewardItem.name || 'Unknown Item',
-              qty: obj.rewardItem.qty || 1,
-              // REMOVED weight and cost to match InventoryItem type
-              type: obj.rewardItem.type || 'item',
-              isEquipped: false,
-              description: obj.rewardItem.description || '',
-              imageSrc: obj.rewardItem.imageSrc,
-              stats: obj.rewardItem.stats
-          };
-          setPartyInventory(prev => [...prev, newItem]);
+      if(obj && obj.rewards && obj.rewards.length > 0) {
+          handleTokenUpdate({ ...obj, isRewardClaimed: true, rewards: [] }); // Clear items from chest
+          
+          // Move items to Party Inventory
+          const newItems = obj.rewards.map(r => ({
+              ...r,
+              id: crypto.randomUUID() // Re-ID to avoid conflicts
+          }));
+          
+          setPartyInventory(prev => [...prev, ...newItems]);
           setInteractiveModalTokenId(null);
       }
   };
@@ -302,12 +297,27 @@ export default function App() {
           baseToken.level = 0; baseToken.xp = {current:0, max:0}; baseToken.class = ''; baseToken.race = '';
           baseToken.spells = []; baseToken.spellSlots = {};
           baseToken.hitDice = { total: 0, current: 0, face: 8 }; baseToken.deathSaves = { successes: 0, failures: 0 };
+          baseToken.rewards = [];
       } else {
           baseToken.noticeTitle = a.name.split('.')[0];
           baseToken.noticeContent = "You see nothing unusual.";
-          baseToken.hasReward = false;
+          baseToken.hasReward = false; // Deprecated, but keeping for logic safety if needed
           baseToken.isRewardClaimed = false;
-          baseToken.rewardItem = { id: crypto.randomUUID(), name: "Gold Coin", qty: 1, weight: 0, cost: 1, type: "item", description: "Shiny.", isEquipped: false, imageSrc: undefined, stats: {} };
+          // Initial reward based on the dropped icon if it was an item-icon
+          const initialRewards: InventoryItem[] = [];
+          if (pendingDrop.category === 'item-icon') {
+              initialRewards.push({
+                  id: crypto.randomUUID(), 
+                  name: a.name.split('.')[0], 
+                  qty: 1, 
+                  type: 'item', 
+                  description: '', 
+                  isEquipped: false,
+                  imageSrc: a.url,
+                  stats: {}
+              });
+          }
+          baseToken.rewards = initialRewards;
           baseToken.hp = { current: 1, max: 1 };
       }
 
@@ -372,9 +382,11 @@ export default function App() {
             <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-sm">
                 <div className="bg-slate-900 border border-slate-600 p-6 rounded-lg shadow-2xl max-w-sm w-full">
                     <h3 className="text-lg font-bold text-white mb-4 text-center">Create New Entity</h3>
-                    {pendingDrop.category === 'object' ? (
+                    {pendingDrop.category === 'object' || pendingDrop.category === 'item-icon' ? (
                         <div className="space-y-4">
-                            <p className="text-center text-sm text-slate-300">Create an interactive object?</p>
+                            <p className="text-center text-sm text-slate-300">
+                                {pendingDrop.category === 'item-icon' ? 'Create a loot pile?' : 'Create an interactive object?'}
+                            </p>
                              <button onClick={() => finalizeTokenCreation('interactive')} className="w-full bg-amber-600 hover:bg-amber-500 text-white p-4 rounded-lg flex flex-col items-center gap-2 transition-colors">
                                 <span className="text-2xl">📦</span>
                                 <span className="font-bold">Interactive Object</span>
@@ -478,7 +490,7 @@ export default function App() {
                 onDropAsset={(aidOrTokenId, x, y, category) => {
                     if (category === 'roster_token') {
                         handleRestoreToken(aidOrTokenId, x, y);
-                    } else if (category === 'token' || category === 'object') {
+                    } else if (category === 'token' || category === 'object' || category === 'item-icon') {
                         setPendingDrop({ assetId: aidOrTokenId, x, y, category });
                     }
                 }}

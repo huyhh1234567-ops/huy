@@ -1,4 +1,3 @@
-
 import { Token, Ability } from '../types';
 import { RACES, CLASSES, BACKGROUNDS } from '../data/dndContent';
 import * as RPG from './rpgSystem';
@@ -147,6 +146,7 @@ export const generateCharacter = (
         senses: 'Normal',
         languages: 'Common',
         monsterTraits: [],
-        monsterActions: []
+        monsterActions: [],
+        rewards: []
     };
 };
