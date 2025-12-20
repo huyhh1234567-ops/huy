@@ -1,0 +1,5 @@
+{
+  "name": "VTT Engine",
+  "description": "A resource-based Virtual Tabletop engine with drag-and-drop asset management, grid snapping, and immersive weather effects.",
+  "requestFramePermissions": []
+}
