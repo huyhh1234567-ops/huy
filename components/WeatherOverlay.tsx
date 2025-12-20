@@ -1,4 +1,3 @@
-
 import React, { useRef, useEffect } from 'react';
 import { WeatherType } from '../types';
 
@@ -10,276 +9,271 @@ interface WeatherOverlayProps {
 interface Particle {
     x: number;
     y: number;
-    z: number; // Depth: 0 (far) to 1 (near)
     vx: number;
     vy: number;
     size: number;
-    color: string;
-    // Specifics
-    life: number; // 0 to 1 (for fading)
-    maxLife: number;
-    angle: number; // For rotation (leaves)
-    spin: number; // Rotation speed
-    swayOffset: number; // For sine wave motion (snow)
-    type: 'rain' | 'snow' | 'ember' | 'leaf' | 'fog';
+    life: number;
+    // Type specifics
+    rotation?: number;
+    rotationSpeed?: number;
+    color?: string;
+    swing?: number; // For snow swaying
+    swingOffset?: number;
 }
 
 export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({ type, intensity }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     
-    // Mutable state for the animation loop (bypassing React state for performance)
+    // Mutable state for animation loop
     const particles = useRef<Particle[]>([]);
-    const lightningState = useRef({ opacity: 0, timer: 0 });
+    const lightningOpacity = useRef(0);
     const frameId = useRef<number>(0);
-    const dims = useRef({ w: 0, h: 0 });
 
-    // --- CONFIGURATION ---
-    const getParticleCount = (w: number, h: number) => {
-        // Base density calculation
-        const area = w * h;
-        const factor = intensity / 100;
-        switch (type) {
-            case 'rain': return Math.floor(area / 3000 * factor);
-            case 'storm': return Math.floor(area / 2000 * factor);
-            case 'snow': return Math.floor(area / 4000 * factor);
-            case 'leaves': return Math.floor(area / 15000 * factor); // Fewer leaves
-            case 'embers': return Math.floor(area / 5000 * factor);
-            case 'fog': return Math.floor(area / 20000 * factor); // Very few, large particles
-            default: return 0;
-        }
-    };
-
-    const resetParticle = (p: Particle, w: number, h: number, init: boolean = false) => {
-        p.z = Math.random() * 0.8 + 0.2; // Depth 0.2 - 1.0
-        const speedMult = p.z; // Parallax speed multiplier
-
-        // Position
-        if (init) {
-            p.x = Math.random() * w;
-            p.y = Math.random() * h;
-        } else {
-            // Respawn logic based on type
-            if (type === 'embers') {
-                p.x = Math.random() * w;
-                p.y = h + 10;
-            } else {
-                p.x = Math.random() * w;
-                p.y = -20;
-            }
-        }
-
-        // Shared physics defaults
-        p.angle = Math.random() * 360;
-        p.spin = (Math.random() - 0.5) * 0.2;
-        p.swayOffset = Math.random() * Math.PI * 2;
-        p.life = 1.0;
-        p.maxLife = Math.random() * 0.5 + 0.5;
-
-        // Type Specifics
-        if (type === 'rain' || type === 'storm') {
-            p.type = 'rain';
-            p.vy = (20 + Math.random() * 10) * speedMult;
-            p.vx = (type === 'storm' ? 8 : 2) * speedMult + (Math.random() - 0.5); // Wind
-            p.size = (20 + Math.random() * 20) * speedMult; // Length of drop
-            // Color: Blue-grey, alpha based on depth
-            const alpha = 0.3 * p.z;
-            p.color = `rgba(170, 190, 220, ${alpha})`;
-        } 
-        else if (type === 'snow') {
-            p.type = 'snow';
-            p.vy = (1 + Math.random() * 2) * speedMult;
-            p.vx = (1 + Math.random()) * speedMult; // Slight wind
-            p.size = (2 + Math.random() * 3) * speedMult; // Radius
-            p.color = `rgba(255, 255, 255, ${0.7 * p.z})`;
-        }
-        else if (type === 'leaves') {
-            p.type = 'leaf';
-            p.vy = (2 + Math.random() * 3) * speedMult;
-            p.vx = (3 + Math.random() * 2) * speedMult;
-            p.size = (6 + Math.random() * 6) * speedMult;
-            // Autumn colors
-            const colors = ['#d97706', '#b45309', '#78350f', '#a16207'];
-            p.color = colors[Math.floor(Math.random() * colors.length)];
-        }
-        else if (type === 'embers') {
-            p.type = 'ember';
-            p.vy = -(1 + Math.random() * 3) * speedMult; // Rise
-            p.vx = (Math.random() - 0.5) * 2 * speedMult;
-            p.size = (1 + Math.random() * 3) * speedMult;
-            p.color = `rgba(255, ${Math.floor(Math.random() * 150)}, 0, ${p.z})`;
-        }
-        else if (type === 'fog') {
-            p.type = 'fog';
-            p.vx = (0.2 + Math.random() * 0.3) * (Math.random() > 0.5 ? 1 : -1);
-            p.vy = 0;
-            p.size = Math.min(w, h) * 0.3 + Math.random() * 100; // Huge blobs
-            p.color = `rgba(200, 210, 220, ${0.05 + (intensity/1000)})`;
-        }
-    };
-
-    // --- ANIMATION LOOP ---
+    // --- INITIALIZATION & RESIZE (HIGH DPI) ---
     useEffect(() => {
         const canvas = canvasRef.current;
         const container = containerRef.current;
         if (!canvas || !container) return;
 
-        const ctx = canvas.getContext('2d', { alpha: true });
-        if (!ctx) return;
-
-        // Resize Handler
-        const handleResize = () => {
+        const handleResize = (entries: ResizeObserverEntry[]) => {
+            const entry = entries[0];
+            const width = entry.contentRect.width;
+            const height = entry.contentRect.height;
             const dpr = window.devicePixelRatio || 1;
-            const w = container.clientWidth;
-            const h = container.clientHeight;
-            
-            if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-                canvas.width = w * dpr;
-                canvas.height = h * dpr;
-                canvas.style.width = `${w}px`;
-                canvas.style.height = `${h}px`;
+
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
                 ctx.scale(dpr, dpr);
-                dims.current = { w, h };
-                
-                // Re-init particles on drastic resize
-                particles.current = [];
             }
+            
+            // Reset particles on resize to avoid clustering
+            particles.current = [];
         };
-        handleResize();
-        const resizeObserver = new ResizeObserver(handleResize);
-        resizeObserver.observe(container);
 
-        // Render Function
+        const observer = new ResizeObserver(handleResize);
+        observer.observe(container);
+
+        return () => observer.disconnect();
+    }, []);
+
+    // --- PARTICLE FACTORY ---
+    const createParticle = (w: number, h: number): Particle => {
+        const x = Math.random() * w;
+        const y = Math.random() * h - h; // Start above screen
+        
+        // Base physics based on intensity (0-100)
+        const speedMod = 1 + (intensity / 100); 
+
+        // Map generic types to physics
+        const effectType = (type === 'storm') ? 'rain' : (type === 'fog') ? 'snow' : type;
+
+        if (effectType === 'rain' || effectType === 'none') { 
+            return {
+                x, y,
+                vx: (Math.random() - 0.5) * 2, // Slight wind
+                vy: (Math.random() * 10 + 15) * speedMod, // Fast fall
+                size: Math.random() * 20 + 10, // Length of streak
+                life: 1
+            };
+        } else if (effectType === 'snow') {
+            const isFog = type === 'fog';
+            return {
+                x, y,
+                vx: isFog ? (Math.random() * 0.5) : 0, 
+                vy: (Math.random() * 2 + 1) * speedMod * (isFog ? 0.2 : 0.5), // Slow fall
+                size: isFog ? Math.random() * 1.5 : Math.random() * 2 + 1,
+                life: 1,
+                swing: Math.random() * 2 + 0.5,
+                swingOffset: Math.random() * Math.PI * 2
+            };
+        } else if (effectType === 'leaves') {
+             const colors = ['#d97706', '#b45309', '#78350f', '#92400e'];
+             return {
+                 x, y,
+                 vx: (Math.random() * 2 + 1), // Drift right
+                 vy: (Math.random() * 2 + 1) * speedMod * 0.5,
+                 size: Math.random() * 6 + 4,
+                 life: 1,
+                 rotation: Math.random() * 360,
+                 rotationSpeed: (Math.random() - 0.5) * 5,
+                 color: colors[Math.floor(Math.random() * colors.length)]
+             };
+        } else if (effectType === 'embers') {
+            return {
+                x, y: h + 10, // Start below screen
+                vx: (Math.random() - 0.5),
+                vy: -(Math.random() * 3 + 1) * speedMod, // Rise up
+                size: Math.random() * 3,
+                life: 1, // Opacity
+                color: `rgba(255, ${Math.floor(Math.random() * 100)}, 0`
+            };
+        }
+
+        // Default
+        return { x: 0, y: 0, vx: 0, vy: 0, size: 0, life: 0 };
+    };
+
+    // --- RENDER LOOP ---
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        const container = containerRef.current;
+        if (!canvas || !container) return;
+
         const render = () => {
-            const { w, h } = dims.current;
-            ctx.clearRect(0, 0, w, h);
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
 
-            // 1. STORM LIGHTNING
-            if (type === 'storm') {
-                // Random trigger
-                if (lightningState.current.opacity <= 0.01 && Math.random() < 0.005) {
-                    lightningState.current.opacity = 0.8; // Flash brightness
-                }
-                
-                if (lightningState.current.opacity > 0) {
-                    ctx.fillStyle = `rgba(255, 255, 255, ${lightningState.current.opacity})`;
-                    ctx.fillRect(0, 0, w, h);
-                    lightningState.current.opacity *= 0.85; // Decay
-                }
-            }
+            // 1. Clear Screen
+            ctx.clearRect(0, 0, width, height);
 
-            // 2. PARTICLE MANAGEMENT
-            if (type !== 'none') {
-                const targetCount = getParticleCount(w, h);
-                
-                // Add missing
-                if (particles.current.length < targetCount) {
-                    for (let i = 0; i < 10; i++) { // Add in chunks to avoid frame drop
-                        if (particles.current.length >= targetCount) break;
-                        const p = {} as Particle;
-                        resetParticle(p, w, h, true);
-                        particles.current.push(p);
-                    }
-                }
-                // Remove excess
-                if (particles.current.length > targetCount) {
-                    particles.current.splice(targetCount);
-                }
-            } else {
+            // Optimization: Stop if weather is none
+            if (type === 'none') {
                 particles.current = [];
+                frameId.current = requestAnimationFrame(render);
+                return;
             }
 
-            // 3. DRAW PARTICLES
-            particles.current.forEach(p => {
-                // Update Physics
+            // 2. Storm Flash Logic (Storm type OR High Intensity Rain)
+            const isStorm = type === 'storm' || (type === 'rain' && intensity > 70);
+            if (isStorm) { 
+                // Random chance to flash
+                if (Math.random() < 0.005) {
+                    lightningOpacity.current = 0.6 + (Math.random() * 0.3); // Instant flash
+                }
+            }
+            if (lightningOpacity.current > 0) {
+                ctx.fillStyle = `rgba(255, 255, 255, ${lightningOpacity.current})`;
+                ctx.fillRect(0, 0, width, height);
+                lightningOpacity.current = Math.max(0, lightningOpacity.current - 0.05); // Decay
+            }
+
+            // 3. Fog Layer (Procedural circles)
+            // Fog type OR Snow OR High Intensity Rain
+            if (type === 'fog' || type === 'snow' || (type === 'rain' && intensity > 80)) {
+                 // Opacity Logic
+                 const fogOpacity = type === 'fog' ? 0.3 + (intensity/200) : 0.05;
+                 const fogColor = type === 'snow' ? `rgba(200, 210, 255, ${fogOpacity})` : `rgba(180, 190, 200, ${fogOpacity})`;
+                 ctx.fillStyle = fogColor;
+                 ctx.fillRect(0, 0, width, height);
+            }
+
+            // 4. Manage Particle Count
+            // Density calculation: 
+            let densityMod = intensity / 20;
+            if (type === 'fog') densityMod = intensity / 50; // Less particles for fog
+
+            const targetCount = Math.floor((width * height) / 15000) * densityMod;
+            
+            // Add particles if needed
+            while(particles.current.length < targetCount) {
+                particles.current.push(createParticle(width, height));
+            }
+            // Remove particles if too many (when lowering intensity)
+            if (particles.current.length > targetCount) {
+                particles.current.splice(0, particles.current.length - targetCount);
+            }
+
+            // 5. Update & Draw Particles
+            ctx.lineCap = 'round';
+            
+            particles.current.forEach((p, i) => {
+                
+                // --- PHYSICS ---
                 p.x += p.vx;
                 p.y += p.vy;
 
-                // Type Specific Physics
-                if (p.type === 'snow') {
-                    p.x += Math.sin(frameId.current * 0.02 + p.swayOffset) * 0.5;
+                // Snow/Fog Sway
+                if ((type === 'snow' || type === 'fog') && p.swing) {
+                    p.x += Math.sin(p.y * 0.02 + (p.swingOffset || 0)) * 0.5;
                 }
-                else if (p.type === 'leaf') {
-                    p.angle += p.spin;
-                    p.x += Math.sin(frameId.current * 0.01 + p.swayOffset) * 1;
-                }
-                else if (p.type === 'ember') {
-                    p.life -= 0.005;
-                    p.x += Math.sin(frameId.current * 0.05 + p.swayOffset) * 0.5;
+                
+                // Leaves Rotation
+                if (type === 'leaves' && p.rotation !== undefined && p.rotationSpeed) {
+                    p.rotation += p.rotationSpeed;
                 }
 
-                // Boundary Check
-                let reset = false;
+                // Embers Decay
                 if (type === 'embers') {
-                    if (p.y < -50 || p.life <= 0) reset = true;
-                } else {
-                    if (p.y > h + 50 || p.x > w + 50 || p.x < -50) reset = true;
+                    p.life -= 0.01;
                 }
 
-                if (reset) {
-                    resetParticle(p, w, h);
+                // Reset / Wrap logic
+                const isOffScreen = 
+                    (type !== 'embers' && p.y > height + 20) || 
+                    (type === 'embers' && p.y < -20) ||
+                    (p.x < -50 || p.x > width + 50) ||
+                    (p.life <= 0);
+
+                if (isOffScreen) {
+                    particles.current[i] = createParticle(width, height);
+                    // Randomize Y start to prevent "waves" of respawning
+                    particles.current[i].y = type === 'embers' ? height + 10 : -20; 
                 }
 
-                // Drawing
-                ctx.beginPath();
+                // --- DRAWING ---
+                
+                const drawType = (type === 'storm') ? 'rain' : (type === 'fog') ? 'snow' : type;
 
-                if (p.type === 'rain') {
-                    ctx.strokeStyle = p.color;
-                    ctx.lineWidth = 1.5 * p.z;
-                    ctx.lineCap = 'round';
+                if (drawType === 'rain') {
+                    ctx.beginPath();
+                    // Blue-grey rain color
+                    ctx.strokeStyle = `rgba(174, 194, 224, ${0.3 + (intensity/200)})`; 
+                    ctx.lineWidth = 1.5;
                     ctx.moveTo(p.x, p.y);
-                    // Angle the rainstreak based on velocity vector
-                    ctx.lineTo(p.x + p.vx * 2, p.y + p.size);
+                    // Streak effect based on velocity
+                    ctx.lineTo(p.x + p.vx, p.y + p.size); 
                     ctx.stroke();
                 } 
-                else if (p.type === 'snow') {
-                    ctx.fillStyle = p.color;
+                else if (drawType === 'snow') {
+                    ctx.fillStyle = `rgba(255, 255, 255, ${type === 'fog' ? 0.3 : 0.6 + (intensity/300)})`;
+                    ctx.beginPath();
+                    // Soft circle
                     ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
                     ctx.fill();
                 }
-                else if (p.type === 'leaf') {
+                else if (drawType === 'leaves') {
                     ctx.save();
                     ctx.translate(p.x, p.y);
-                    ctx.rotate(p.angle * Math.PI / 180);
-                    ctx.fillStyle = p.color;
+                    ctx.rotate((p.rotation || 0) * Math.PI / 180);
+                    ctx.fillStyle = p.color || '#d97706';
+                    // Draw a simple leaf shape (ellipse)
+                    ctx.beginPath();
                     ctx.ellipse(0, 0, p.size, p.size / 2, 0, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.restore();
                 }
-                else if (p.type === 'ember') {
-                    ctx.fillStyle = `rgba(255, 120, 0, ${p.life * p.z})`;
-                    ctx.shadowBlur = 10;
-                    ctx.shadowColor = 'orange';
+                else if (drawType === 'embers') {
+                    ctx.fillStyle = `${p.color}, ${p.life})`;
+                    ctx.beginPath();
                     ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
                     ctx.fill();
-                    ctx.shadowBlur = 0;
-                }
-                else if (p.type === 'fog') {
-                    // Soft gradient circle
-                    const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size);
-                    grad.addColorStop(0, p.color);
-                    grad.addColorStop(1, 'rgba(255,255,255,0)');
-                    ctx.fillStyle = grad;
-                    ctx.fillRect(p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
                 }
             });
 
             frameId.current = requestAnimationFrame(render);
         };
 
+        // Start Loop
         render();
 
-        return () => {
-            cancelAnimationFrame(frameId.current);
-            resizeObserver.disconnect();
-        };
-    }, [type, intensity]); // Re-init when type changes
+        return () => cancelAnimationFrame(frameId.current);
+    }, [type, intensity]);
 
-    if (type === 'none') return null;
 
     return (
-        <div ref={containerRef} className="absolute inset-0 pointer-events-none z-[20] overflow-hidden">
-            <canvas ref={canvasRef} className="block w-full h-full" />
+        <div 
+            ref={containerRef}
+            className="absolute inset-0 pointer-events-none z-[100] overflow-hidden"
+        >
+            <canvas ref={canvasRef} className="block" />
         </div>
     );
 };
